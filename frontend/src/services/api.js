@@ -113,7 +113,12 @@ class ApiService {
 
     // Métodos para Itens (Estoque)
     async getItems(filters = {}) {
-        const query = new URLSearchParams({ page: "0", size: "200", ...filters }).toString()
+        // "size" na querystring e consumido pela paginacao do Spring, por isso o tamanho
+        // da peca (P, M, G, 38...) viaja como "itemSize" (ver ItemFilterDTO no backend).
+        const { size: itemSize, ...otherFilters } = filters
+        const queryParams = { page: "0", size: "200", ...otherFilters }
+        if (itemSize) queryParams.itemSize = itemSize
+        const query = new URLSearchParams(queryParams).toString()
         const page = await this.request(`/item?${query}`)
         return page?.content || []
     }
