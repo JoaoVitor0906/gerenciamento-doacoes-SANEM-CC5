@@ -21,6 +21,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.util.Arrays;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -86,7 +87,27 @@ class ItemServiceTest {
         assertNotNull(result);
         assertEquals(1, result.size());
         assertEquals("Camiseta Algodão", result.get(0).getDescription());
+        assertEquals("M", filter.itemSize());
         verify(itemRepository, times(1)).findAll(any(Specification.class));
+    }
+
+    @Test
+    @DisplayName("Regressao: ItemFilterDTO nao pode ter o campo 'size' (colide com o size da paginacao)")
+    void testItemFilterDTONaoDeveTerCampoSize() {
+        boolean possuiCampoSize = Arrays.stream(ItemFilterDTO.class.getRecordComponents())
+                .anyMatch(component -> "size".equals(component.getName()));
+
+        assertFalse(
+                possuiCampoSize,
+                "ItemFilterDTO nao pode expor o campo 'size': o Spring preencheria o filtro de tamanho da peca "
+                        + "com o 'size' da paginacao (ex.: size=200), fazendo a lista de estoque voltar vazia. "
+                        + "Use 'itemSize' para o tamanho do item."
+        );
+
+        boolean possuiCampoItemSize = Arrays.stream(ItemFilterDTO.class.getRecordComponents())
+                .anyMatch(component -> "itemSize".equals(component.getName()));
+
+        assertTrue(possuiCampoItemSize, "ItemFilterDTO deve expor o tamanho do item como 'itemSize'");
     }
 
     @Test

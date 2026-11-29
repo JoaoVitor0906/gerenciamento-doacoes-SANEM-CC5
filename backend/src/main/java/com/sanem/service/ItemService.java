@@ -196,9 +196,9 @@ public class ItemService {
 
         Specification<Item> attributeSpecification = (root, query, criteriaBuilder) -> {
             var predicates = criteriaBuilder.conjunction();
-            if (hasValue(itemFilterDTO.size())) {
+            if (hasValue(itemFilterDTO.itemSize())) {
                 predicates = criteriaBuilder.and(predicates,
-                        criteriaBuilder.like(criteriaBuilder.lower(root.get("size")), "%" + itemFilterDTO.size().trim().toLowerCase() + "%"));
+                        criteriaBuilder.like(criteriaBuilder.lower(root.get("size")), "%" + itemFilterDTO.itemSize().trim().toLowerCase() + "%"));
             }
             if (hasValue(itemFilterDTO.conservationState())) {
                 predicates = criteriaBuilder.and(predicates,

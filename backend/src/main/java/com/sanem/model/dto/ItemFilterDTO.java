@@ -7,7 +7,10 @@ public record ItemFilterDTO(
         Boolean lowStock,
         Long categoryId,
         String category,
-        String size,
+        // NAO renomear para "size": GET /api/item recebe Pageable + ItemFilterDTO na mesma rota,
+        // entao o Spring preencheria este filtro com o "size" da paginacao (ex.: size=200)
+        // e a lista de estoque voltaria sempre vazia.
+        String itemSize,
         String conservationState,
         String gender,
         String type,
