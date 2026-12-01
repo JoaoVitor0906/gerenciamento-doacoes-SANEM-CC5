@@ -6,7 +6,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import apiService from '../../services/api';
 import { mapItemFromBackend, mapItemToBackend } from '../../services/dataMapper';
-import { useApiList } from '../../hooks/useApi';
+import { useApiPage } from '../../hooks/useApi';
+import PaginationControls from '../../components/PaginationControls';
 import { FaPlus, FaPrint, FaTag, FaEdit, FaTrash, FaExclamationTriangle, FaFilter } from 'react-icons/fa';
 import { useNotification } from '../../components/notifications/NotificationProvider';
 import ConfirmationModal from '../../components/confirmation/ConfirmationModal';
@@ -59,10 +60,11 @@ export default function EstoquePage() {
 
   const {
     data: itemsRaw,
+    pageInfo,
     loading,
     error,
-    loadData: loadDataRaw,
-  } = useApiList((f) => apiService.getItems(f));
+    loadPage: loadItemsPage,
+  } = useApiPage((filters, page, size) => apiService.getItemsPage(filters, page, size));
 
   const mockEstoque = Array.isArray(itemsRaw) 
     ? itemsRaw.map(mapItemFromBackend)
@@ -115,9 +117,16 @@ export default function EstoquePage() {
     return activeFilters;
   }
 
-  async function reloadItems() {
-    await loadDataRaw(buildActiveFilters());
+  async function reloadItems(page = pageInfo.number, size = pageInfo.size) {
+    await loadItemsPage(buildActiveFilters(), page, size);
     refreshLowStockCount();
+  }
+
+  function navigateItemsPage(page, size) {
+    loadItemsPage(buildActiveFilters(), page, size).catch(err => {
+      console.error("Erro ao carregar página do estoque:", err);
+      showNotification(err.message || "Erro ao carregar itens do estoque", "error");
+    });
   }
 
   useEffect(() => {
@@ -130,7 +139,7 @@ export default function EstoquePage() {
 
   // Dispara consulta filtrada ao alterar filtros
   useEffect(() => {
-    reloadItems().catch(err => {
+    reloadItems(0, pageInfo.size).catch(err => {
       console.error("Erro ao carregar itens filtrados:", err);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -594,6 +603,13 @@ export default function EstoquePage() {
               </tbody>
             </table>
           </div>
+          <PaginationControls
+            pageInfo={pageInfo}
+            loading={loading}
+            itemLabel="itens"
+            onPageChange={(page) => navigateItemsPage(page, pageInfo.size)}
+            onPageSizeChange={(size) => navigateItemsPage(0, size)}
+          />
         </div>
       </div>
 

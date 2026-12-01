@@ -11,6 +11,7 @@ import { normalizeRole } from "../../../utils/permissions";
 import { FaPlus, FaEdit, FaTrash } from "react-icons/fa";
 import { useNotification } from "../../../components/notifications/NotificationProvider";
 import ConfirmationModal from "../../../components/confirmation/ConfirmationModal";
+import PaginationControls from "../../../components/PaginationControls";
 
 const CollectionPointsMap = dynamic(
   () => import("../../components/map/CollectionPointsMap"),
@@ -33,7 +34,7 @@ export default function ListaPontosColeta() {
   const [points, setPoints] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [pageInfo, setPageInfo] = useState({ number: 0, totalPages: 0, totalElements: 0 });
+  const [pageInfo, setPageInfo] = useState({ number: 0, size: 10, totalPages: 0, totalElements: 0 });
   const [role, setRole] = useState("");
   const canManage = role === "ADMINISTRATOR" || role === "ATTENDANT";
   const isAdmin = role === "ADMINISTRATOR";
@@ -45,22 +46,26 @@ export default function ListaPontosColeta() {
   const [filters, setFilters] = useState({ name: "", type: "", neighborhood: "" });
   const [debouncedFilters, setDebouncedFilters] = useState({ name: "", type: "", neighborhood: "" });
 
-  const loadPoints = async (activeFilters = {}, page = 0) => {
+  const loadPoints = async (activeFilters = {}, page = 0, size = pageInfo.size) => {
     setLoading(true);
     setError("");
     try {
-      const result = await apiService.getCollectionPointsPage(activeFilters, page, 50);
+      let result = await apiService.getCollectionPointsPage(activeFilters, page, size);
+      if (result?.totalPages > 0 && page >= result.totalPages) {
+        result = await apiService.getCollectionPointsPage(activeFilters, result.totalPages - 1, size);
+      }
       const content = result?.content || [];
       setPoints(content);
       setPageInfo({
         number: result?.number ?? page,
+        size: result?.size ?? size,
         totalPages: result?.totalPages ?? 0,
         totalElements: result?.totalElements ?? content.length,
       });
     } catch (err) {
       setError(err.message || "Erro ao carregar pontos de coleta.");
       setPoints([]);
-      setPageInfo({ number: 0, totalPages: 0, totalElements: 0 });
+      setPageInfo({ number: 0, size, totalPages: 0, totalElements: 0 });
     } finally {
       setLoading(false);
     }
@@ -101,7 +106,7 @@ export default function ListaPontosColeta() {
       action: async () => {
         try {
           await apiService.deleteCollectionPoint(id);
-          await loadPoints(debouncedFilters, pageInfo.number);
+          await loadPoints(debouncedFilters, pageInfo.number, pageInfo.size);
           showNotification("Ponto de coleta excluído com sucesso!", "success");
         } catch (err) {
           showNotification(err.message || "Erro ao excluir ponto de coleta", "error");
@@ -222,27 +227,13 @@ export default function ListaPontosColeta() {
               </tbody>
             </table>
           </div>
-          <div className={styles.paginationControls} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, flexWrap: "wrap", padding: "16px 8px" }}>
-            <button
-              type="button"
-              className={styles.cancelButton}
-              disabled={loading || pageInfo.number <= 0}
-              onClick={() => loadPoints(debouncedFilters, pageInfo.number - 1)}
-            >
-              Anterior
-            </button>
-            <span aria-live="polite">
-              Página {pageInfo.totalPages === 0 ? 0 : pageInfo.number + 1} de {pageInfo.totalPages} · {pageInfo.totalElements} pontos
-            </span>
-            <button
-              type="button"
-              className={styles.cancelButton}
-              disabled={loading || pageInfo.number >= pageInfo.totalPages - 1}
-              onClick={() => loadPoints(debouncedFilters, pageInfo.number + 1)}
-            >
-              Próxima
-            </button>
-          </div>
+          <PaginationControls
+            pageInfo={pageInfo}
+            loading={loading}
+            itemLabel="pontos de coleta"
+            onPageChange={(page) => loadPoints(debouncedFilters, page, pageInfo.size)}
+            onPageSizeChange={(size) => loadPoints(debouncedFilters, 0, size)}
+          />
         </div>
       </div>
 

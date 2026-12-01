@@ -1,0 +1,59 @@
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 14px 8px;
+  color: #475569;
+  font-size: 0.9rem;
+}
+
+.summary {
+  margin-right: auto;
+}
+
+.control,
+.navigation {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.control select,
+.navigation button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #fff;
+  color: #1e293b;
+  font: inherit;
+}
+
+.navigation button {
+  cursor: pointer;
+}
+
+.navigation button:disabled,
+.control select:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+@media (max-width: 640px) {
+  .controls {
+    justify-content: center;
+  }
+
+  .summary {
+    width: 100%;
+    margin-right: 0;
+    text-align: center;
+  }
+
+  .navigation {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}

@@ -7,6 +7,7 @@ import apiService from "../../services/api";
 import authService from "../../services/authService";
 import { useNotification } from "../../components/notifications/NotificationProvider";
 import styles from "./solicitacoes.module.css";
+import PaginationControls from "../../components/PaginationControls";
 
 const STATUSES = [
     { value: "OPEN", label: "Aberta" },
@@ -27,20 +28,21 @@ const REQUEST_TYPES = {
 export default function PrivacyRequestsPage() {
     const { showNotification } = useNotification();
     const [requests, setRequests] = useState([]);
-    const [pageInfo, setPageInfo] = useState({ number: 0, totalPages: 0, totalElements: 0 });
+    const [pageInfo, setPageInfo] = useState({ number: 0, size: 20, totalPages: 0, totalElements: 0 });
     const [loading, setLoading] = useState(true);
     const [savingId, setSavingId] = useState(null);
     const [statusDrafts, setStatusDrafts] = useState({});
     const [responses, setResponses] = useState({});
 
-    const loadRequests = async (page = 0) => {
+    const loadRequests = async (page = pageInfo.number, size = pageInfo.size) => {
         setLoading(true);
         try {
-            const result = await apiService.getPrivacyRequests(page, 20);
+            const result = await apiService.getPrivacyRequests(page, size);
             const content = result?.content || [];
             setRequests(content);
             setPageInfo({
                 number: result?.number ?? page,
+                size: result?.size ?? size,
                 totalPages: result?.totalPages ?? 0,
                 totalElements: result?.totalElements ?? content.length,
             });
@@ -145,11 +147,13 @@ export default function PrivacyRequestsPage() {
                     </div>
                 )}
 
-                <div className={styles.pagination}>
-                    <button type="button" onClick={() => loadRequests(pageInfo.number - 1)} disabled={loading || pageInfo.number <= 0}>Anterior</button>
-                    <span>Página {pageInfo.totalPages === 0 ? 0 : pageInfo.number + 1} de {pageInfo.totalPages}</span>
-                    <button type="button" onClick={() => loadRequests(pageInfo.number + 1)} disabled={loading || pageInfo.number >= pageInfo.totalPages - 1}>Próxima</button>
-                </div>
+                <PaginationControls
+                    pageInfo={pageInfo}
+                    loading={loading}
+                    itemLabel="solicitações"
+                    onPageChange={(page) => loadRequests(page, pageInfo.size)}
+                    onPageSizeChange={(size) => loadRequests(0, size)}
+                />
                 <p className={styles.note}>
                     O registro no sistema não substitui a análise jurídica e operacional do controlador.
                     Verifique a identidade do titular, a base legal aplicável, os prazos e as hipóteses legais

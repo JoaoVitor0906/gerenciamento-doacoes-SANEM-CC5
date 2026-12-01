@@ -6,7 +6,8 @@ import styles from "./lista.module.css";
 import { useRouter } from "next/navigation";
 import apiService from "../../../services/api";
 import { mapDonorFromBackend, mapDonorToBackend } from "../../../services/dataMapper";
-import { useApiList } from "../../../hooks/useApi";
+import { useApiPage } from "../../../hooks/useApi";
+import PaginationControls from "../../../components/PaginationControls";
 import { FaPlus, FaEdit, FaTrash, FaFilter } from "react-icons/fa";
 import { useNotification } from "../../../components/notifications/NotificationProvider";
 import ConfirmationModal from "../../../components/confirmation/ConfirmationModal";
@@ -43,12 +44,28 @@ export default function ListaDoadores() {
 
   const {
     data: doadoresRaw,
+    pageInfo,
     loading,
     error,
-    loadData: loadDataRaw,
-  } = useApiList((apiFilters) => apiService.getDonors(apiFilters));
+    loadPage: loadDonorsPage,
+  } = useApiPage((apiFilters, page, size) => apiService.getDonorsPage(apiFilters, page, size));
 
   const doadores = Array.isArray(doadoresRaw) ? doadoresRaw.map(mapDonorFromBackend) : [];
+
+  const buildActiveFilters = (filterValues = debouncedFilters) => {
+    const activeFilters = {};
+    if (filterValues.name) activeFilters.name = filterValues.name;
+    if (filterValues.email) activeFilters.email = filterValues.email;
+    if (filterValues.cpfCnpj) activeFilters.cpfCnpj = unmask(filterValues.cpfCnpj);
+    if (filterValues.contact) activeFilters.contact = unmask(filterValues.contact);
+    return activeFilters;
+  };
+
+  const loadDonorsPageSafely = (page, size) => loadDonorsPage(buildActiveFilters(), page, size).catch((err) => {
+    console.error("Erro ao carregar página de doadores:", err);
+    showNotification(err.message || "Erro ao carregar doadores", "error");
+  });
+  const reloadCurrentPage = () => loadDonorsPageSafely(pageInfo.number, pageInfo.size);
 
   // --- LÓGICA DE DEBOUNCE PARA OS FILTROS ---
   // Aguarda 500ms após o usuário parar de digitar para atualizar o filtro real
@@ -61,16 +78,7 @@ export default function ListaDoadores() {
 
   // --- LÓGICA DE BUSCA COM FILTROS ---
   useEffect(() => {
-    const activeFilters = {};
-    if (debouncedFilters.name) activeFilters.name = debouncedFilters.name;
-    if (debouncedFilters.email) activeFilters.email = debouncedFilters.email;
-    // Removemos a máscara antes de mandar para o backend, pois o DB guarda sem máscara
-    if (debouncedFilters.cpfCnpj) activeFilters.cpfCnpj = unmask(debouncedFilters.cpfCnpj);
-    if (debouncedFilters.contact) activeFilters.contact = unmask(debouncedFilters.contact);
-
-    loadDataRaw(activeFilters).catch(err => {
-      console.error("Erro ao carregar doadores filtrados:", err);
-    });
+    loadDonorsPageSafely(0, pageInfo.size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedFilters]);
 
@@ -122,7 +130,7 @@ export default function ListaDoadores() {
       action: async () => {
         try {
           await apiService.deleteDonor(id);
-          await loadDataRaw();
+          await reloadCurrentPage();
           showNotification("Doador excluído com sucesso!", "success");
         } catch (err) {
           showNotification(err.message || "Erro ao excluir doador", "error");
@@ -215,7 +223,7 @@ export default function ListaDoadores() {
       await apiService.createDonor(donorData);
       showNotification("Doador cadastrado com sucesso!", "success");
       setShowAddModal(false);
-      loadDataRaw();
+      reloadCurrentPage();
     } catch (err) {
       showNotification(err.message || "Erro ao criar doador", "error");
     }
@@ -243,7 +251,7 @@ export default function ListaDoadores() {
       showNotification("Doador atualizado com sucesso!", "success");
       setShowEditModal(false);
       setEditingDonor(null);
-      loadDataRaw();
+      reloadCurrentPage();
     } catch (err) {
       showNotification(err.message || "Erro ao atualizar doador", "error");
     }
@@ -387,6 +395,13 @@ export default function ListaDoadores() {
               </tbody>
             </table>
           </div>
+          <PaginationControls
+            pageInfo={pageInfo}
+            loading={loading}
+            itemLabel="doadores"
+            onPageChange={(page) => loadDonorsPageSafely(page, pageInfo.size)}
+            onPageSizeChange={(size) => loadDonorsPageSafely(0, size)}
+          />
         </div>
       </div>
 
