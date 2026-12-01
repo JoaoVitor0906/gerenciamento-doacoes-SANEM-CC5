@@ -70,6 +70,12 @@ logging:
 
 
 sanem:
+  security:
+    # RNF12 / LGPD – chave mestra (Base64, 32 bytes) que criptografa CPF/CRNM, telefone e
+    # dados socioeconômicos dos beneficiários. OBRIGATÓRIA em todos os perfis (como o JWT_SECRET):
+    # sem ela a aplicação não inicia. Gere com: openssl rand -base64 32
+    # ATENÇÃO: perder a chave = perder o acesso a esses dados. Guarde-a fora do repositório.
+    encryption-key: ${SANEM_ENCRYPTION_KEY:}
   privacy:
     policy-version: ${PRIVACY_POLICY_VERSION:SANEM-PRIVACY-1.1}
   notifications:
