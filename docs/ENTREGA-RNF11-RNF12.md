@@ -6,7 +6,7 @@ Cada item está em uma **branch própria** e é enviado em um **Pull Request sep
 |---|---|---|
 | 1 | `fix/docs-conflitos-e-edicao-item` | Completa a correção da `main` (commit `feba0e7`): resolve as marcas de conflito que restaram na documentação e corrige a edição de item |
 | 2 | `feat/rnf11-tour-guiado` | **RNF11** – tour guiado das principais operações e dicas iniciais (criada a partir da branch 1) |
-| 3 | `feat/rnf12-criptografia-beneficiarios` | **RNF12** – criptografia dos documentos e dados pessoais dos beneficiários (criada a partir da branch 1) |
+| 3 | `feat/rnf12-criptografia-documentos-beneficiarios` | **RNF12** – criptografia dos documentos e dados pessoais dos beneficiários. Reimplementada sobre a estrutura v2 do backend (`com.sanem`); substitui a branch antiga `feat/rnf12-criptografia-beneficiarios`, que ficou incompatível após a refatoração |
 
 As branches 2 e 3 são independentes entre si. Elas partem da branch 1 porque cada uma acrescenta seu RNF em
 `docs/requisitos.md`, arquivo que na `main` ainda tinha marcas de conflito.
@@ -80,18 +80,22 @@ técnica recomendada para dados pessoais e sensíveis armazenados.
 - **Índice cego (`cpf_hash`, HMAC-SHA256):** permite buscar CPF exato e manter a regra de **CPF único**, sem guardar o
   CPF em claro. A antiga restrição `UNIQUE (cpf)` foi trocada por `UNIQUE (cpf_hash)`. CPF duplicado agora gera a
   mensagem "Já existe um beneficiário cadastrado com este CPF/CRNM.".
-- **Migration V12:** ajusta as colunas e cria o índice.
-- **Dados antigos:** na inicialização, a aplicação criptografa automaticamente os registros que ainda estão em texto
-  puro (`PersonalDataEncryptionMigrator`). O processo é idempotente e não grava os valores em log.
-- **Chave fora do banco e do código:** variável `SANEM_ENCRYPTION_KEY`. Sem ela a aplicação **não inicia**. O perfil
-  `dev` tem uma chave de desenvolvimento pública, só para testes.
+- **Migration V22:** ajusta as colunas e cria o índice.
+- **Dados antigos:** na inicialização, antes de o servidor aceitar requisições, a aplicação criptografa os registros
+  que ainda estão em texto puro (`BeneficiaryPersonalDataMigrator`). O processo é idempotente e não grava os valores
+  em log.
+- **Chave fora do banco e do código:** variável `SANEM_ENCRYPTION_KEY`, obrigatória em todos os perfis (mesmo padrão
+  do `JWT_SECRET`). Sem ela a aplicação **não inicia**. Nenhuma chave fica no repositório, que é público.
 - **Busca:** CPF completo é buscado no banco pelo índice; buscas parciais (parte do CPF, telefone) são feitas sobre os
   valores já descriptografados.
 - O nome continua em claro: ele é necessário para a operação diária (busca, carteirinha, relatórios) e está protegido
   pelo controle de acesso (RNF02).
 
-**Testes:** `FieldEncryptorTest` (11 testes): cifra aleatória, ida e volta com acentos, detecção de adulteração,
-chave errada, índice determinístico e normalização de CPF com ou sem máscara.
+**Testes:**
+- `FieldEncryptorTest` (11): cifra aleatória, ida e volta com acentos, detecção de adulteração, chave errada, índice
+  determinístico e normalização de CPF com ou sem máscara.
+- `DataEncryptionServiceTest` (3): não inicia sem chave, conversor grava cifrado e lê em claro, índice ignora máscara.
+- `BeneficiaryEncryptedFilterTest` (4): buscas parciais por CPF, telefone e dados socioeconômicos.
 
 ---
 
@@ -100,7 +104,7 @@ chave errada, índice determinístico e normalização de CPF com ou sem máscar
 **Pré-requisitos:** Git e Docker Desktop aberto.
 
 > Use um **banco local** para avaliar as branches. Se apontar para o banco compartilhado da equipe no Neon, as
-> migrations V10, V11 e V12 serão aplicadas nele, e quem estiver em uma branch antiga não conseguirá iniciar o backend.
+> migrations novas (ex.: V22 do RNF12) serão aplicadas nele e os dados passarão a ficar criptografados para todos.
 
 ### 1. Banco PostgreSQL local
 ```bash
@@ -113,18 +117,21 @@ SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5432/sanem
 SPRING_DATASOURCE_USERNAME=postgres
 SPRING_DATASOURCE_PASSWORD=postgres
 SPRING_PROFILES_ACTIVE=dev
+JWT_SECRET=<saída de: openssl rand -base64 48>
+SANEM_ENCRYPTION_KEY=<saída de: openssl rand -base64 32>
 ```
-No perfil `dev` não é preciso informar `SANEM_ENCRYPTION_KEY`.
+`SANEM_ENCRYPTION_KEY` é obrigatória em todos os perfis. Com o banco local, qualquer chave gerada serve; com o banco
+compartilhado da equipe, use a mesma chave dos colegas.
 
 ### 3. Subir a aplicação
 ```bash
-git checkout feat/rnf11-tour-guiado        # ou feat/rnf12-criptografia-beneficiarios
+git checkout feat/rnf11-tour-guiado        # ou feat/rnf12-criptografia-documentos-beneficiarios
 docker compose up -d --build
 ```
 Frontend: http://localhost:3000 · API: http://localhost:8080/api
 
 ### 4. Ao trocar de branch, recrie o banco
-O RNF12 tem a migration V12, e as outras branches não. Para evitar erro do Flyway:
+O RNF12 tem a migration V22, e as outras branches não. Para evitar erro do Flyway:
 ```bash
 docker compose down
 docker rm -f sanem-postgres
@@ -135,7 +142,7 @@ docker rm -f sanem-postgres
 ```powershell
 docker run --rm -v "${PWD}\backend:/app" -w /app maven:3.9-eclipse-temurin-17 mvn test
 ```
-Esperado: `BUILD SUCCESS` – 17 testes na branch do RNF11 e 28 na do RNF12.
+Esperado: `BUILD SUCCESS` – 70 testes na branch do RNF12 (52 da `main` + 18 do RNF12).
 
 ### Usuários de exemplo (perfil `dev`)
 | Usuário | Senha | Perfil |
@@ -156,10 +163,10 @@ Esperado: `BUILD SUCCESS` – 17 testes na branch do RNF11 e 28 na do RNF12.
 5. Para repetir a demonstração do zero, clique em **"Reexibir dicas iniciais"** na Ajuda, ou entre com outro usuário
    (ex.: **isis**). Cada usuário tem as próprias dicas.
 
-### RNF12 (branch `feat/rnf12-criptografia-beneficiarios`)
+### RNF12 (branch `feat/rnf12-criptografia-documentos-beneficiarios`)
 1. Confira no log que os dados de exemplo foram criptografados na inicialização:
    ```bash
-   docker logs javalovers-backend 2>&1 | findstr RNF12        # Linux/macOS: grep RNF12
+   docker logs sanem-backend 2>&1 | findstr RNF12        # Linux/macOS: grep RNF12
    ```
    Esperado: `RNF12: dados pessoais de 10 beneficiário(s) foram criptografados.`
 2. Veja como os dados ficam **no banco**:
