@@ -47,7 +47,13 @@ Endpoints exclusivos do ADMINISTRATOR:
 
 Registros anteriores à V19 ficam com base legal vazia. Eles precisam ser regularizados pela organização (editar o cadastro e informar a base legal).
 
-Ainda não implementado: política de retenção automática (definir prazo por finalidade e agendar a anonimização), mascaramento/criptografia do CPF em repouso e HTTPS (ver abaixo). O controlador continua responsável por validar a identidade do titular e a base legal antes de atender solicitações.
+## Criptografia dos dados pessoais dos beneficiários (RNF12)
+
+CPF/CRNM, telefone e dados socioeconômicos dos beneficiários são gravados criptografados com AES-256-GCM (formato `enc:v1:...`, migration V22). A aplicação descriptografa ao ler, então telas, carteirinha e relatórios continuam iguais. O CPF tem um índice cego (`cpf_hash`, HMAC-SHA256) que mantém a busca por CPF completo e a regra de CPF único. Registros antigos em texto puro são criptografados automaticamente na inicialização (`BeneficiaryPersonalDataMigrator`).
+
+A chave fica na variável `SANEM_ENCRYPTION_KEY` (Base64 de 32 bytes, `openssl rand -base64 32`), fora do banco e do repositório. Sem ela o backend não inicia. Quem perder a chave perde o acesso a esses dados: guarde-a em local seguro e use a mesma chave em todos os ambientes que compartilham o mesmo banco.
+
+Ainda não implementado: política de retenção automática (definir prazo por finalidade e agendar a anonimização), criptografia do CPF/CNPJ de doadores, rotação de chave e HTTPS (ver abaixo). O controlador continua responsável por validar a identidade do titular e a base legal antes de atender solicitações.
 
 ## Política antes do uso real
 
