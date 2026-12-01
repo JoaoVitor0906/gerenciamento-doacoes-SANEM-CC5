@@ -126,12 +126,12 @@ class ApiService {
 
     // Métodos para Itens (Estoque)
     async getItems(filters = {}) {
-        // "size" na querystring e consumido pela paginacao do Spring, por isso o tamanho
-        // da peca (P, M, G, 38...) viaja como "itemSize" (ver ItemFilterDTO no backend).
-        const { size: itemSize, ...otherFilters } = filters
-        const queryParams = { page: "0", size: "200", ...otherFilters }
-        if (itemSize) queryParams.itemSize = itemSize
-        const query = new URLSearchParams(queryParams).toString()
+        // O "size" aqui e o tamanho da pagina; o tamanho da peca vai como "itemSize".
+        const query = new URLSearchParams({
+            page: "0",
+            size: "200",
+            ...toItemFilterParams(filters)
+        }).toString()
         const page = await this.request(`/item?${query}`)
         return page?.content || []
     }
@@ -604,8 +604,15 @@ class ApiService {
 
     // Metodos para Exportacao de Relatorios Gerenciais (PDF e CSV)
     async exportReport(type, format, filters = {}) {
+        // O relatorio de estoque e filtrado por ItemFilterDTO, entao o tamanho da peca
+        // precisa da mesma traducao usada em getItems(), senao o filtro e ignorado
+        // e o PDF/CSV sai com todos os tamanhos.
+        const normalizedFilters = ITEM_FILTER_REPORT_TYPES.includes(type)
+            ? toItemFilterParams(filters)
+            : filters;
+
         const cleanFilters = Object.fromEntries(
-            Object.entries(filters).filter(([_, v]) => v !== "" && v !== null && v !== undefined)
+            Object.entries(normalizedFilters).filter(([_, v]) => v !== "" && v !== null && v !== undefined)
         );
         const queryParams = new URLSearchParams(cleanFilters).toString();
         const endpoint = `/report/${type}/${format.toLowerCase()}${queryParams ? `?${queryParams}` : ""}`;
