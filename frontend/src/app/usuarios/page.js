@@ -10,13 +10,21 @@ import { useNotification } from '../../components/notifications/NotificationProv
 import { mapUserFromBackend, mapUserToBackend } from '../../services/dataMapper';
 import { FaPlus, FaTrash, FaEdit, FaEye, FaEyeSlash, FaFilter } from 'react-icons/fa';
 import ConfirmationModal from '../../components/confirmation/ConfirmationModal';
+import PaginationControls from '../../components/PaginationControls';
+import { useApiPage } from '../../hooks/useApi';
 
 export default function UsuariosPage() {
   const router = useRouter();
   const { showNotification } = useNotification();
-  const [users, setUsers] = useState([]);
+  const {
+    data: usersRaw,
+    pageInfo,
+    loading,
+    error,
+    loadPage: loadUsersPage,
+  } = useApiPage((filters, page, size) => apiService.getUsersPage(filters, page, size));
+  const users = usersRaw.map(mapUserFromBackend);
   const [profiles, setProfiles] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [isAdmin, setIsAdmin] = useState(false);
   const [showAddModal, setShowAddModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);
@@ -94,15 +102,10 @@ export default function UsuariosPage() {
 
   const loadUsers = async () => {
     try {
-      setLoading(true);
-      const data = await apiService.getUsers();
-      const mapped = (data || []).map(mapUserFromBackend);
-      setUsers(mapped);
+      await loadUsersPage(buildUserFilters(), pageInfo.number, pageInfo.size);
     } catch (err) {
       console.error("Erro ao carregar usuários:", err);
       showNotification("Erro ao carregar usuários", "error");
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -120,14 +123,28 @@ export default function UsuariosPage() {
     return name; // Retorna o nome original se não for reconhecido
   };
 
-  const filteredUsers = users.filter((user) => {
-    const searchTerm = userFilters.searchTerm.toLowerCase();
-    const matchesSearch = !searchTerm ||
-      (user.nomeCompleto || '').toLowerCase().includes(searchTerm);
-    const matchesProfile = !userFilters.profile || translateProfileName(user.perfil) === userFilters.profile;
-    const matchesStatus = !userFilters.status || user.status === userFilters.status;
-    return matchesSearch && matchesProfile && matchesStatus;
+  const buildUserFilters = (filters = userFilters) => ({
+    searchTerm: filters.searchTerm,
+    profile: filters.profile === 'Administrador' ? 'admin'
+      : filters.profile === 'Atendente' ? 'attend'
+        : filters.profile === 'Avaliador' ? 'evaluat' : '',
+    status: filters.status,
   });
+
+  const updateUserFilters = (filters) => {
+    setUserFilters(filters);
+    loadUsersPage(buildUserFilters(filters), 0, pageInfo.size).catch((err) => {
+      console.error("Erro ao filtrar usuários:", err);
+      showNotification("Erro ao filtrar usuários", "error");
+    });
+  };
+
+  const navigateUsersPage = (page, size) => {
+    loadUsersPage(buildUserFilters(), page, size).catch((err) => {
+      console.error("Erro ao carregar página de usuários:", err);
+      showNotification("Erro ao carregar usuários", "error");
+    });
+  };
 
   const loadProfiles = async () => {
     try {
@@ -389,7 +406,7 @@ export default function UsuariosPage() {
                 type="text"
                 placeholder="Filtrar por nome..."
                 value={userFilters.searchTerm}
-                onChange={(e) => setUserFilters(prev => ({ ...prev, searchTerm: e.target.value }))}
+                onChange={(e) => updateUserFilters({ ...userFilters, searchTerm: e.target.value })}
               />
             </div>
             <button
@@ -406,7 +423,7 @@ export default function UsuariosPage() {
               <div id="advanced-user-filters" className={styles.advancedFiltersPanel}>
                 <select
                   value={userFilters.profile}
-                  onChange={(e) => setUserFilters(prev => ({ ...prev, profile: e.target.value }))}
+                  onChange={(e) => updateUserFilters({ ...userFilters, profile: e.target.value })}
                 >
                   <option value="">Todos os perfis</option>
                   <option value="Administrador">Administrador</option>
@@ -415,7 +432,7 @@ export default function UsuariosPage() {
                 </select>
                 <select
                   value={userFilters.status}
-                  onChange={(e) => setUserFilters(prev => ({ ...prev, status: e.target.value }))}
+                  onChange={(e) => updateUserFilters({ ...userFilters, status: e.target.value })}
                 >
                   <option value="">Todos os status</option>
                   <option value="ACTIVE">Ativo</option>
@@ -424,7 +441,7 @@ export default function UsuariosPage() {
                 <button
                   type="button"
                   className={styles.clearFilterButton}
-                  onClick={() => setUserFilters({ searchTerm: '', profile: '', status: '' })}
+                  onClick={() => updateUserFilters({ searchTerm: '', profile: '', status: '' })}
                 >
                   Limpar
                 </button>
@@ -449,12 +466,14 @@ export default function UsuariosPage() {
                   <tr>
                     <td colSpan={5} className={styles.loadingMessage}>Carregando...</td>
                   </tr>
-                ) : filteredUsers.length === 0 ? (
+                ) : error ? (
+                  <tr><td colSpan={5} className={styles.errorMessage}>{error}</td></tr>
+                ) : users.length === 0 ? (
                   <tr>
                     <td colSpan={5} className={styles.noDataMessage}>Nenhum usuário cadastrado ainda.</td>
                   </tr>
                 ) : (
-                  filteredUsers.map((user) => (
+                  users.map((user) => (
                     <tr key={user.id}>
                       <td>{user.nomeCompleto}</td>
                       <td>{user.email}</td>
@@ -484,7 +503,13 @@ export default function UsuariosPage() {
               </tbody>
             </table>
           </div>
-          </>
+          <PaginationControls
+            pageInfo={pageInfo}
+            loading={loading}
+            itemLabel="usuários"
+            onPageChange={(page) => navigateUsersPage(page, pageInfo.size)}
+            onPageSizeChange={(size) => navigateUsersPage(0, size)}
+          />
           )}
         </div>
       </div>

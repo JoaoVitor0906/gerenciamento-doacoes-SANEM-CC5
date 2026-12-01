@@ -6,6 +6,7 @@ import com.sanem.model.dto.AppUserUpdateDTO;
 import com.sanem.model.dto.ChangePasswordRequestDTO;
 import com.sanem.model.dto.AppUserDTO;
 import com.sanem.model.entity.AppUser;
+import com.sanem.model.enums.Status;
 import com.sanem.mapper.AppUserCreateMapper;
 import com.sanem.mapper.AppUserDTOMapper;
 import com.sanem.mapper.AppUserUpdateMapper;
@@ -13,6 +14,7 @@ import com.sanem.repository.AppUserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -100,6 +102,26 @@ public class AppUserService {
 
     public Page<AppUser> list(Pageable pageable) {
         return appUserRepository.findAll(pageable);
+    }
+
+    public Page<AppUser> list(Pageable pageable, String searchTerm, String profileName, Status status) {
+        Specification<AppUser> specification = (root, query, criteriaBuilder) -> criteriaBuilder.conjunction();
+
+        if (searchTerm != null && !searchTerm.isBlank()) {
+            String pattern = "%" + searchTerm.trim().toLowerCase() + "%";
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("name")), pattern));
+        }
+        if (profileName != null && !profileName.isBlank()) {
+            String pattern = "%" + profileName.trim().toLowerCase() + "%";
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.like(criteriaBuilder.lower(root.get("profile").get("name")), pattern));
+        }
+        if (status != null) {
+            specification = specification.and((root, query, criteriaBuilder) ->
+                    criteriaBuilder.equal(root.get("status"), status));
+        }
+        return appUserRepository.findAll(specification, pageable);
     }
 
     public Page<AppUserDTO> generateUserDTOPage(Page<AppUser> userPage) {

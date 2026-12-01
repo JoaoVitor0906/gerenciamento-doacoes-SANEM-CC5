@@ -6,7 +6,8 @@ import styles from "./lista.module.css";
 import { useRouter } from "next/navigation";
 import apiService from "../../../services/api";
 import { mapBeneficiaryFromBackend, mapBeneficiaryToBackend } from "../../../services/dataMapper";
-import { useApiList } from "../../../hooks/useApi";
+import { useApiPage } from "../../../hooks/useApi";
+import PaginationControls from "../../../components/PaginationControls";
 import { FaPlus, FaCheck, FaTimes, FaEdit, FaTrash, FaChevronDown, FaBan, FaUndo, FaFilter } from "react-icons/fa";
 import authService from "../../../services/authService";
 import { normalizeRole } from "../../../utils/permissions";
@@ -55,14 +56,31 @@ export default function ListaBeneficiarios() {
 
   const {
     data: beneficiariosRaw,
+    pageInfo,
     loading,
     error,
-    loadData: loadDataRaw,
-  } = useApiList((apiFilters) => apiService.getBeneficiaries(apiFilters));
+    loadPage: loadBeneficiariesPage,
+  } = useApiPage((apiFilters, page, size) => apiService.getBeneficiariesPage(apiFilters, page, size));
 
   const beneficiarios = Array.isArray(beneficiariosRaw)
     ? beneficiariosRaw.map(mapBeneficiaryFromBackend)
     : [];
+
+  const buildActiveFilters = (filterValues = debouncedFilters) => {
+    const activeFilters = {};
+    if (filterValues.name) activeFilters.fullName = filterValues.name;
+    if (filterValues.cpfCnpj) activeFilters.cpf = unmask(filterValues.cpfCnpj);
+    if (filterValues.phone) activeFilters.phone = unmask(filterValues.phone);
+    if (filterValues.status) activeFilters.beneficiaryStatus = filterValues.status;
+    return activeFilters;
+  };
+
+  const loadBeneficiariesPageSafely = (page, size) =>
+    loadBeneficiariesPage(buildActiveFilters(), page, size).catch((err) => {
+      console.error("Erro ao carregar página de beneficiários:", err);
+      showNotification(err.message || "Erro ao carregar beneficiários", "error");
+    });
+  const reloadCurrentPage = () => loadBeneficiariesPageSafely(pageInfo.number, pageInfo.size);
 
   // O perfil vem do login validado pelo backend; não consultamos /user/{id}
   // aqui para evitar que perfis sem acesso administrativo precisem listar contas.
@@ -100,15 +118,7 @@ export default function ListaBeneficiarios() {
 
   // Busca no backend
   useEffect(() => {
-    const activeFilters = {};
-    if (debouncedFilters.name) activeFilters.fullName = debouncedFilters.name;
-    if (debouncedFilters.cpfCnpj) activeFilters.cpf = unmask(debouncedFilters.cpfCnpj);
-    if (debouncedFilters.phone) activeFilters.phone = unmask(debouncedFilters.phone);
-    if (debouncedFilters.status) activeFilters.beneficiaryStatus = debouncedFilters.status;
-
-    loadDataRaw(activeFilters).catch(err => {
-      console.error("Erro ao carregar beneficiários filtrados:", err);
-    });
+    loadBeneficiariesPageSafely(0, pageInfo.size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debouncedFilters]);
 
@@ -155,7 +165,7 @@ export default function ListaBeneficiarios() {
       action: async () => {
         try {
           await apiService.deleteBeneficiary(id);
-          await loadDataRaw();
+          await reloadCurrentPage();
           showNotification("Beneficiário excluído com sucesso!", "success");
         } catch (err) { showNotification(err.message || "Erro ao excluir beneficiário", "error"); }
       },
@@ -171,7 +181,7 @@ export default function ListaBeneficiarios() {
       if (!user || !user.id) { showNotification("Erro: usuário não autenticado", "error"); return; }
       await apiService.approveBeneficiary(id, "APPROVED", user.id);
       showNotification("Beneficiário aprovado com sucesso!", "success");
-      loadDataRaw();
+      reloadCurrentPage();
     } catch (err) { showNotification("Erro ao aprovar beneficiário", "error");
     } finally { setApprovingId(null); }
   };
@@ -186,7 +196,7 @@ export default function ListaBeneficiarios() {
           if (!user || !user.id) { showNotification("Erro: usuário não autenticado", "error"); return; }
           await apiService.approveBeneficiary(id, "REJECTED", user.id);
           showNotification("Beneficiário rejeitado com sucesso!", "success");
-          loadDataRaw();
+          reloadCurrentPage();
         } catch (err) { showNotification("Erro ao rejeitar beneficiário", "error");
         } finally { setApprovingId(null); }
       },
@@ -205,7 +215,7 @@ export default function ListaBeneficiarios() {
           if (!user || !user.id) { showNotification("Erro: usuário não autenticado", "error"); return; }
           await apiService.inactivateBeneficiary(id, user.id);
           showNotification("Beneficiário inativado com sucesso!", "success");
-          loadDataRaw();
+          reloadCurrentPage();
         } catch (err) { showNotification("Erro ao inativar beneficiário", "error");
         } finally { setApprovingId(null); }
       },
@@ -221,7 +231,7 @@ export default function ListaBeneficiarios() {
       if (!user || !user.id) { showNotification("Erro: usuário não autenticado", "error"); return; }
       await apiService.reactivateBeneficiary(id, user.id);
       showNotification("Beneficiário reativado com sucesso!", "success");
-      loadDataRaw();
+      reloadCurrentPage();
     } catch (err) { showNotification("Erro ao reativar beneficiário", "error");
     } finally { setApprovingId(null); }
   };
@@ -294,7 +304,7 @@ export default function ListaBeneficiarios() {
       await apiService.createBeneficiary(beneficiaryData);
       showNotification("Beneficiário cadastrado com sucesso!", "success");
       setShowAddModal(false);
-      loadDataRaw();
+      reloadCurrentPage();
     } catch (err) { showNotification(err.message || "Erro ao criar beneficiário", "error"); }
   };
 
@@ -363,7 +373,7 @@ export default function ListaBeneficiarios() {
       await apiService.updateBeneficiary(editingBeneficiary.id, beneficiaryData);
       showNotification("Beneficiário atualizado com sucesso!", "success");
       setShowEditModal(false); setEditingBeneficiary(null);
-      loadDataRaw();
+      reloadCurrentPage();
     } catch (err) { showNotification(err.message || "Erro ao atualizar beneficiário", "error"); }
   };
 
@@ -567,6 +577,13 @@ export default function ListaBeneficiarios() {
               </tbody>
             </table>
           </div>
+          <PaginationControls
+            pageInfo={pageInfo}
+            loading={loading}
+            itemLabel="beneficiários"
+            onPageChange={(page) => loadBeneficiariesPageSafely(page, pageInfo.size)}
+            onPageSizeChange={(size) => loadBeneficiariesPageSafely(0, size)}
+          />
         </div>
       </div>
 

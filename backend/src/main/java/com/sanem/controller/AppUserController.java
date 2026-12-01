@@ -6,6 +6,7 @@ import com.sanem.model.dto.AppUserUpdateDTO;
 import com.sanem.model.dto.PrivacyDataExportDTO;
 import com.sanem.model.dto.ChangePasswordRequestDTO;
 import com.sanem.model.entity.AppUser;
+import com.sanem.model.enums.Status;
 import com.sanem.service.AppUserService;
 import com.sanem.service.AuthService;
 import com.sanem.util.HttpUtils;
@@ -63,8 +64,13 @@ public class AppUserController {
     }
 
     @GetMapping
-    public ResponseEntity<Page<AppUserDTO>> listPaged(Pageable pageable) {
-        Page<AppUser> userPage = userService.list(pageable);
+    public ResponseEntity<Page<AppUserDTO>> listPaged(
+            Pageable pageable,
+            @RequestParam(required = false) String searchTerm,
+            @RequestParam(required = false) String profile,
+            @RequestParam(required = false) Status status
+    ) {
+        Page<AppUser> userPage = userService.list(pageable, searchTerm, profile, status);
         return ResponseEntity.ok(userService.generateUserDTOPage(userPage));
     }
 

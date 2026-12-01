@@ -11,6 +11,7 @@ import ConfirmationModal from "../../../components/confirmation/ConfirmationModa
 import { mapBeneficiaryFromBackend, mapItemFromBackend } from "../../../services/dataMapper";
 import authService from "../../../services/authService";
 import { normalizeRole } from "../../../utils/permissions";
+import PaginationControls from "../../../components/PaginationControls";
 
 export default function ListaRetiradasPage() {
   const router = useRouter();
@@ -18,6 +19,7 @@ export default function ListaRetiradasPage() {
 
   const [withdrawals, setWithdrawals] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [pageInfo, setPageInfo] = useState({ number: 0, size: 10, totalPages: 0, totalElements: 0 });
   const [confirmModal, setConfirmModal] = useState({ isOpen: false, action: null, message: "", title: "" });
 
   // Modais e estados de Adição
@@ -105,7 +107,7 @@ export default function ListaRetiradasPage() {
 
   // Carrega os dados reais sempre que o objeto de filtros oficiais mudar
   useEffect(() => {
-    loadWithdrawals(filters);
+    loadWithdrawals(filters, 0, pageInfo.size);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.startDate, filters.endDate, filters.beneficiaryName, filters.attendantName, filters.itemName]);
 
@@ -133,11 +135,12 @@ export default function ListaRetiradasPage() {
     setInputValues({ beneficiaryName: "", attendantName: "", itemName: "" });
   };
 
-  const loadWithdrawals = async (activeFilters = {}) => {
+  const loadWithdrawals = async (activeFilters = filters, page = pageInfo.number, size = pageInfo.size) => {
     if (activeFilters.startDate && activeFilters.endDate) {
       if (new Date(activeFilters.startDate) > new Date(activeFilters.endDate)) {
         showNotification("A data inicial não pode ser maior que a data final.", "warning");
         setWithdrawals([]);
+        setPageInfo({ number: 0, size, totalPages: 0, totalElements: 0 });
         return;
       }
     }
@@ -148,20 +151,23 @@ export default function ListaRetiradasPage() {
         Object.entries(activeFilters).filter(([_, v]) => v !== "")
       );
 
-      const data = await apiService.getWithdrawals(cleanFilters);
-      const withdrawalsArray = Array.isArray(data) ? data : [];
-
-      const sortedWithdrawals = withdrawalsArray.sort((a, b) => {
-        const dateA = a.withdrawalDate ? new Date(a.withdrawalDate).getTime() : 0;
-        const dateB = b.withdrawalDate ? new Date(b.withdrawalDate).getTime() : 0;
-        return dateB - dateA;
+      let result = await apiService.getWithdrawalsPage(cleanFilters, page, size);
+      if (result?.totalPages > 0 && page >= result.totalPages) {
+        result = await apiService.getWithdrawalsPage(cleanFilters, result.totalPages - 1, size);
+      }
+      const content = Array.isArray(result?.content) ? result.content : [];
+      setWithdrawals(content);
+      setPageInfo({
+        number: result?.number ?? page,
+        size: result?.size ?? size,
+        totalPages: result?.totalPages ?? 0,
+        totalElements: result?.totalElements ?? content.length,
       });
-
-      setWithdrawals(sortedWithdrawals);
     } catch (err) {
       console.error("Erro ao carregar retiradas:", err);
       showNotification(err.message || "Erro ao carregar retiradas", "error");
       setWithdrawals([]);
+      setPageInfo({ number: 0, size, totalPages: 0, totalElements: 0 });
     } finally {
       setLoading(false);
     }
@@ -688,6 +694,13 @@ export default function ListaRetiradasPage() {
               </tbody>
             </table>
           </div>
+          <PaginationControls
+            pageInfo={pageInfo}
+            loading={loading}
+            itemLabel="retiradas"
+            onPageChange={(page) => loadWithdrawals(filters, page, pageInfo.size)}
+            onPageSizeChange={(size) => loadWithdrawals(filters, 0, size)}
+          />
         </div>
       </div>
 

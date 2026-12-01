@@ -5,15 +5,13 @@ import authService from "./authService"
 // Evento disparado após POST/PUT/PATCH/DELETE bem-sucedidos
 export const DATA_CHANGED_EVENT = "sanem:data-changed"
 
-// Rotas que recebem ItemFilterDTO no backend: GET /item e GET /report/inventory/*.
-const ITEM_FILTER_REPORT_TYPES = ["inventory"]
-
-// Nessas rotas o tamanho da peca (P, M, G, 38...) NAO pode viajar como "size":
-// esse nome e consumido pela paginacao do Spring. Toda chamada que filtra itens
-// passa por aqui para traduzir size -> itemSize (ver ItemFilterDTO no backend).
-export function toItemFilterParams(filters = {}) {
-    const { size, ...otherFilters } = filters
-    return size ? { ...otherFilters, itemSize: size } : otherFilters
+const buildPageQuery = (filters, page, size, sort) => {
+    const clean = Object.fromEntries(
+        Object.entries(filters || {}).filter(([, value]) => value !== "" && value !== null && value !== undefined)
+    )
+    const params = new URLSearchParams({ ...clean, page: String(page), size: String(size) })
+    if (sort) params.set("sort", sort)
+    return params.toString()
 }
 
 class ApiService {
@@ -87,6 +85,10 @@ class ApiService {
         return this.request(endpoint)
     }
 
+    async getDonorsPage(filters = {}, page = 0, size = 10) {
+        return this.request(`/donor?${buildPageQuery(filters, page, size, "donorId,asc")}`)
+    }
+
     // RNF05: busca paginada no servidor (evita carregar todos os doadores na tela de doação)
     async searchDonors(term, size = 20) {
         const value = (term || "").trim()
@@ -134,6 +136,12 @@ class ApiService {
         return page?.content || []
     }
 
+    async getItemsPage(filters = {}, page = 0, size = 10) {
+        const { size: itemSize, ...otherFilters } = filters
+        if (itemSize) otherFilters.itemSize = itemSize
+        return this.request(`/item?${buildPageQuery(otherFilters, page, size, "itemId,asc")}`)
+    }
+
     async getItem(id) {
         return this.request(`/item/${id}`)
     }
@@ -174,10 +182,7 @@ class ApiService {
     }
 
     async getDonationsPage(filters = {}, page = 0, size = 50) {
-        const clean = Object.fromEntries(
-            Object.entries(filters).filter(([, value]) => value !== "" && value !== null && value !== undefined)
-        )
-        const query = new URLSearchParams({ ...clean, page: String(page), size: String(size), sort: "donationDate,desc" }).toString()
+        const query = buildPageQuery(filters, page, size, "donationDate,desc")
         return this.request(`/donation/page?${query}`)
     }
 
@@ -246,6 +251,10 @@ class ApiService {
 
     async getUsers() {
         return this.request("/user/all")
+    }
+
+    async getUsersPage(filters = {}, page = 0, size = 10) {
+        return this.request(`/user?${buildPageQuery(filters, page, size, "userId,asc")}`)
     }
 
     async getUser(id) {
@@ -413,6 +422,10 @@ class ApiService {
         return this.request(endpoint)
     }
 
+    async getBeneficiariesPage(filters = {}, page = 0, size = 10) {
+        return this.request(`/beneficiary?${buildPageQuery(filters, page, size, "beneficiaryId,asc")}`)
+    }
+
     // (removed) verifyCpf - frontend uses local validation only
 
     async getBeneficiary(id) {
@@ -471,10 +484,7 @@ class ApiService {
     }
 
     async getCollectionPointsPage(filters = {}, page = 0, size = 50) {
-        const clean = Object.fromEntries(
-            Object.entries(filters).filter(([, value]) => value !== "" && value !== null && value !== undefined)
-        )
-        const query = new URLSearchParams({ ...clean, page: String(page), size: String(size), sort: "name,asc" }).toString()
+        const query = buildPageQuery(filters, page, size, "name,asc")
         return this.request(`/collection-point?${query}`)
     }
 
@@ -563,6 +573,10 @@ class ApiService {
         const queryParams = new URLSearchParams(filters).toString()
         const endpoint = `/withdrawal/all${queryParams ? `?${queryParams}` : ""}`
         return this.request(endpoint)
+    }
+
+    async getWithdrawalsPage(filters = {}, page = 0, size = 10) {
+        return this.request(`/withdrawal?${buildPageQuery(filters, page, size, "withdrawalDate,desc")}`)
     }
 
     async getWithdrawal(id) {

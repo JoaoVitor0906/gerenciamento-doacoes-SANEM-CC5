@@ -102,3 +102,51 @@ export const useApiList = (apiCall) => {
     clearError,
   };
 };
+
+export const useApiPage = (apiCall, initialPageSize = 10) => {
+  const [data, setData] = useState([]);
+  const [pageInfo, setPageInfo] = useState({
+    number: 0,
+    size: initialPageSize,
+    totalPages: 0,
+    totalElements: 0,
+  });
+  const { loading, error, execute, clearError } = useApi();
+
+  const loadPage = useCallback(async (filters = {}, page = 0, size = pageInfo.size) => {
+    try {
+      const result = await execute(async () => {
+        const requestedPage = await apiCall(filters, page, size);
+        const finalPage = requestedPage?.totalPages > 0 && page >= requestedPage.totalPages
+          ? await apiCall(filters, requestedPage.totalPages - 1, size)
+          : requestedPage;
+        if (!Array.isArray(finalPage?.content)) {
+          throw new Error('Resposta paginada inválida recebida do servidor.');
+        }
+        return finalPage;
+      });
+
+      setData(result.content);
+      setPageInfo({
+        number: result.number ?? page,
+        size: result.size ?? size,
+        totalPages: result.totalPages ?? 0,
+        totalElements: result.totalElements ?? result.content.length,
+      });
+      return result.content;
+    } catch (err) {
+      setData([]);
+      setPageInfo({ number: 0, size, totalPages: 0, totalElements: 0 });
+      throw err;
+    }
+  }, [apiCall, execute, pageInfo.size]);
+
+  return {
+    data,
+    pageInfo,
+    loading,
+    error,
+    loadPage,
+    clearError,
+  };
+};

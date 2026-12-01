@@ -15,6 +15,7 @@ import {
 import authService from "../../../services/authService"
 import NewItemModal from "../../../components/items/NewItemModal"
 import { normalizeRole } from "../../../utils/permissions"
+import PaginationControls from "../../../components/PaginationControls"
 
 export default function ListaDoacoesPage() {
     const { showNotification } = useNotification()
@@ -35,7 +36,7 @@ export default function ListaDoacoesPage() {
     const [donors, setDonors] = useState([])
     const [items, setItems] = useState([])
     const [categories, setCategories] = useState([])
-    const [pageInfo, setPageInfo] = useState({ number: 0, totalPages: 0, totalElements: 0, size: 50 })
+    const [pageInfo, setPageInfo] = useState({ number: 0, totalPages: 0, totalElements: 0, size: 10 })
     const [selectedDonor, setSelectedDonor] = useState(null)
     const [selectedItems, setSelectedItems] = useState([])
     const [searchDonor, setSearchDonor] = useState("")
@@ -118,7 +119,7 @@ export default function ListaDoacoesPage() {
 
     // Carrega os dados reais sempre que o objeto de filtros oficiais mudar
     useEffect(() => {
-        loadDonations(filters)
+        loadDonations(filters, 0, pageInfo.size)
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [filters.startDate, filters.endDate, filters.donorName, filters.attendantName, filters.itemName])
 
@@ -150,12 +151,12 @@ export default function ListaDoacoesPage() {
         setInputValues({ donorName: "", attendantName: "", itemName: "" })
     }
 
-    const loadDonations = async (activeFilters = {}, page = 0) => {
+    const loadDonations = async (activeFilters = filters, page = pageInfo.number, size = pageInfo.size) => {
         if (activeFilters.startDate && activeFilters.endDate) {
             if (new Date(activeFilters.startDate) > new Date(activeFilters.endDate)) {
                 showNotification("A data inicial não pode ser maior que a data final.", "warning")
                 setDonations([])
-                setPageInfo({ number: 0, totalPages: 0, totalElements: 0, size: 50 })
+                setPageInfo({ number: 0, totalPages: 0, totalElements: 0, size })
                 return
             }
         }
@@ -166,20 +167,23 @@ export default function ListaDoacoesPage() {
                 Object.entries(activeFilters).filter(([_, v]) => v !== "")
             )
 
-            const data = await apiService.getDonationsPage(cleanFilters, page, 50)
+            let data = await apiService.getDonationsPage(cleanFilters, page, size)
+            if (data?.totalPages > 0 && page >= data.totalPages) {
+                data = await apiService.getDonationsPage(cleanFilters, data.totalPages - 1, size)
+            }
             const mappedDonations = (data?.content || []).map(mapDonationFromBackend)
             setDonations(mappedDonations)
             setPageInfo({
                 number: data?.number ?? page,
                 totalPages: data?.totalPages ?? 0,
                 totalElements: data?.totalElements ?? mappedDonations.length,
-                size: data?.size ?? 50
+                size: data?.size ?? size
             })
         } catch (err) {
             console.error("Erro ao carregar doações:", err)
             showNotification(err.message || "Erro ao carregar doações", "error")
             setDonations([])
-            setPageInfo({ number: 0, totalPages: 0, totalElements: 0, size: 50 })
+            setPageInfo({ number: 0, totalPages: 0, totalElements: 0, size })
         } finally {
             setLoading(false)
         }
@@ -618,27 +622,13 @@ export default function ListaDoacoesPage() {
                             </tbody>
                         </table>
                     </div>
-                    <div className={styles.paginationControls} style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 14, flexWrap: "wrap", padding: "16px 8px" }}>
-                        <button
-                            type="button"
-                            className={styles.cancelButton}
-                            disabled={pageInfo.number <= 0 || loading}
-                            onClick={() => loadDonations(filters, pageInfo.number - 1)}
-                        >
-                            Anterior
-                        </button>
-                        <span aria-live="polite">
-                            Página {pageInfo.totalPages === 0 ? 0 : pageInfo.number + 1} de {pageInfo.totalPages} · {pageInfo.totalElements} doações
-                        </span>
-                        <button
-                            type="button"
-                            className={styles.cancelButton}
-                            disabled={loading || pageInfo.number >= pageInfo.totalPages - 1}
-                            onClick={() => loadDonations(filters, pageInfo.number + 1)}
-                        >
-                            Próxima
-                        </button>
-                    </div>
+                    <PaginationControls
+                        pageInfo={pageInfo}
+                        loading={loading}
+                        itemLabel="doações"
+                        onPageChange={(page) => loadDonations(filters, page, pageInfo.size)}
+                        onPageSizeChange={(size) => loadDonations(filters, 0, size)}
+                    />
                 </div>
             </div>
 
