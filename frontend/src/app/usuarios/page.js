@@ -432,6 +432,7 @@ export default function UsuariosPage() {
             )}
           </div>
           {isAdmin && (
+          <>
           <div className={styles.tableWrapper}>
             <table className={styles.beneficiariosTable}>
               <thead>
@@ -483,6 +484,7 @@ export default function UsuariosPage() {
               </tbody>
             </table>
           </div>
+          </>
           )}
         </div>
       </div>
