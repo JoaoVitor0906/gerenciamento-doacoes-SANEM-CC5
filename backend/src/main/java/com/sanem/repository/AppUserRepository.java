@@ -15,6 +15,10 @@ import java.util.Optional;
 public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findByLogin(String login);
 
+    Optional<AppUser> findByLoginIgnoreCase(String login);
+
+    Optional<AppUser> findByEmailIgnoreCase(String email);
+
     Optional<AppUser> findByLoginAndDeletedAtIsNull(String login);
 
     Optional<AppUser> findByLoginIgnoreCaseAndDeletedAtIsNull(String login);

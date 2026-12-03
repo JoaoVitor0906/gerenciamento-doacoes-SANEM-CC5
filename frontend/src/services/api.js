@@ -203,6 +203,13 @@ class ApiService {
         return this.request("/user/me")
     }
 
+    async updateMyProfile(profileData) {
+        return this.request("/user/me/profile", {
+            method: "PUT",
+            body: JSON.stringify(profileData)
+        })
+    }
+
     async acceptPrivacyConsent() {
         return this.request("/user/me/consent", { method: "POST" })
     }

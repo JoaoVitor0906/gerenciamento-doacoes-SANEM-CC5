@@ -2,6 +2,8 @@ package com.sanem.controller;
 
 import com.sanem.model.dto.AppUserDTO;
 import com.sanem.model.dto.AppUserFormDTO;
+import com.sanem.model.dto.AppUserProfileUpdateDTO;
+import com.sanem.model.dto.AppUserProfileUpdateResponseDTO;
 import com.sanem.model.dto.AppUserUpdateDTO;
 import com.sanem.model.dto.PrivacyDataExportDTO;
 import com.sanem.model.dto.ChangePasswordRequestDTO;
@@ -32,6 +34,13 @@ public class AppUserController {
     @GetMapping("/me")
     public ResponseEntity<AppUserDTO> getCurrentUserProfile() {
         return ResponseEntity.ok(userService.getCurrentUserProfile());
+    }
+
+    @PutMapping("/me/profile")
+    public ResponseEntity<AppUserProfileUpdateResponseDTO> updateCurrentUserProfile(
+            @RequestBody @Valid AppUserProfileUpdateDTO form
+    ) {
+        return ResponseEntity.ok(userService.updateCurrentUserProfile(form));
     }
 
     @PatchMapping("/me/password")

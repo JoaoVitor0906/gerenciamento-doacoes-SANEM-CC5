@@ -25,14 +25,19 @@ export default function MenuBar({ hasNotification }) {
   const { startTourForCurrentPage } = useOnboarding();
 
   useEffect(() => {
-    const user = authService.getUser();
-    if (user) {
+    const syncUserData = () => {
+      const user = authService.getUser();
+      if (!user) return;
       setUserData({
         name: user.name || 'Usuário',
         email: user.email || '',
         role: user.role || '',
       });
-    }
+    };
+
+    syncUserData();
+    window.addEventListener('sanem:user-profile-updated', syncUserData);
+    return () => window.removeEventListener('sanem:user-profile-updated', syncUserData);
   }, []);
 
   useEffect(() => {
