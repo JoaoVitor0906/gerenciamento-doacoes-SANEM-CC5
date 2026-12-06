@@ -510,6 +510,7 @@ export default function UsuariosPage() {
             onPageChange={(page) => navigateUsersPage(page, pageInfo.size)}
             onPageSizeChange={(size) => navigateUsersPage(0, size)}
           />
+          </>
           )}
         </div>
       </div>
