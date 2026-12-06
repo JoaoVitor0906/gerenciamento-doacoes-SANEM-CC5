@@ -1,11 +1,12 @@
 "use client";
 import React, { useState, useEffect } from "react";
-import { FaUser, FaEnvelope, FaIdBadge, FaShieldAlt, FaKey } from "react-icons/fa";
+import { FaUser, FaEnvelope, FaIdBadge, FaShieldAlt, FaKey, FaEdit, FaTimes } from "react-icons/fa";
 import ProtectedRoute from "../../components/ProtectedRoute";
 import Navigation from "../components/navegation/navegation";
 import MenuBar from "../components/menubar/menubar";
 import ChangePasswordModal from "../../components/profile/ChangePasswordModal";
 import apiService from "../../services/api";
+import authService from "../../services/authService";
 import { mapUserFromBackend } from "../../services/dataMapper";
 import { translateProfileName } from "../../utils/validators";
 import { useNotification } from "../../components/notifications/NotificationProvider";
@@ -24,6 +25,49 @@ export default function PerfilPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showPasswordModal, setShowPasswordModal] = useState(false);
+  const [showEditModal, setShowEditModal] = useState(false);
+  const [editForm, setEditForm] = useState({ nomeCompleto: "", login: "", email: "" });
+  const [saving, setSaving] = useState(false);
+
+  const openEditModal = () => {
+    setEditForm({
+      nomeCompleto: profile?.nomeCompleto || "",
+      login: profile?.login || "",
+      email: profile?.email || "",
+    });
+    setShowEditModal(true);
+  };
+
+  const handleProfileSubmit = async (event) => {
+    event.preventDefault();
+    try {
+      setSaving(true);
+      const result = await apiService.updateMyProfile({
+        name: editForm.nomeCompleto.trim(),
+        login: editForm.login.trim(),
+        email: editForm.email.trim(),
+      });
+      const updatedProfile = mapUserFromBackend(result.user);
+      setProfile(updatedProfile);
+
+      const currentUser = authService.getUser() || {};
+      authService.setAuthData(result.token, {
+        ...currentUser,
+        id: updatedProfile.id,
+        name: updatedProfile.nomeCompleto,
+        email: updatedProfile.email,
+        role: updatedProfile.perfil,
+      });
+      window.dispatchEvent(new Event("sanem:user-profile-updated"));
+
+      setShowEditModal(false);
+      showNotification("Dados do perfil atualizados com sucesso.", "success");
+    } catch (err) {
+      showNotification(err.message || "Erro ao atualizar dados do perfil.", "error");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   useEffect(() => {
     const loadProfile = async () => {
@@ -82,6 +126,13 @@ export default function PerfilPage() {
                         </span>
                       </div>
                     </div>
+                    <button
+                      type="button"
+                      className={styles.editButton}
+                      onClick={openEditModal}
+                    >
+                      <FaEdit /> Editar Perfil
+                    </button>
                   </div>
 
                   <div className={styles.infoGrid}>
@@ -142,6 +193,83 @@ export default function PerfilPage() {
           isOpen={showPasswordModal}
           onClose={() => setShowPasswordModal(false)}
         />
+
+        {showEditModal && (
+          <div className={styles.modalOverlay} onClick={() => setShowEditModal(false)}>
+            <section
+              className={styles.editModal}
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="edit-profile-title"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className={styles.modalHeader}>
+                <h2 id="edit-profile-title">Editar Perfil</h2>
+                <button
+                  type="button"
+                  className={styles.closeButton}
+                  onClick={() => setShowEditModal(false)}
+                  aria-label="Fechar edição do perfil"
+                  disabled={saving}
+                >
+                  <FaTimes />
+                </button>
+              </div>
+              <form onSubmit={handleProfileSubmit}>
+                <label className={styles.formGroup}>
+                  Nome Completo *
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={255}
+                    autoComplete="name"
+                    value={editForm.nomeCompleto}
+                    onChange={(event) => setEditForm({ ...editForm, nomeCompleto: event.target.value })}
+                  />
+                </label>
+                <label className={styles.formGroup}>
+                  E-mail *
+                  <input
+                    type="email"
+                    required
+                    autoComplete="email"
+                    value={editForm.email}
+                    onChange={(event) => setEditForm({ ...editForm, email: event.target.value })}
+                  />
+                </label>
+                <label className={styles.formGroup}>
+                  Login *
+                  <input
+                    type="text"
+                    required
+                    minLength={3}
+                    maxLength={50}
+                    autoComplete="username"
+                    value={editForm.login}
+                    onChange={(event) => setEditForm({ ...editForm, login: event.target.value })}
+                  />
+                </label>
+                <p className={styles.editHint}>
+                  Perfil de acesso e status só podem ser alterados por um administrador. Para trocar a senha, use o botão “Alterar Senha”.
+                </p>
+                <div className={styles.modalActions}>
+                  <button
+                    type="button"
+                    className={styles.cancelButton}
+                    onClick={() => setShowEditModal(false)}
+                    disabled={saving}
+                  >
+                    Cancelar
+                  </button>
+                  <button type="submit" className={styles.primaryButton} disabled={saving}>
+                    {saving ? "Salvando..." : "Salvar Alterações"}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </div>
+        )}
       </div>
     </ProtectedRoute>
   );

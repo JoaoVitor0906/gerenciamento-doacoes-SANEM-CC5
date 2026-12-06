@@ -2,13 +2,17 @@ package com.sanem;
 
 import com.sanem.model.dto.ChangePasswordRequestDTO;
 import com.sanem.model.dto.AppUserDTO;
+import com.sanem.model.dto.AppUserProfileUpdateDTO;
+import com.sanem.model.dto.AppUserProfileUpdateResponseDTO;
 import com.sanem.model.entity.AppUser;
+import com.sanem.model.entity.Profile;
 import com.sanem.mapper.AppUserCreateMapper;
 import com.sanem.mapper.AppUserDTOMapper;
 import com.sanem.mapper.AppUserUpdateMapper;
 import com.sanem.repository.AppUserRepository;
 import com.sanem.service.AppUserService;
 import com.sanem.service.AuthService;
+import com.sanem.security.JwtService;
 import com.sanem.model.dto.ProfileDTO;
 import com.sanem.model.enums.Status;
 import org.junit.jupiter.api.DisplayName;
@@ -44,6 +48,9 @@ class AppUserServicePasswordTest {
     @Mock
     private PasswordEncoder passwordEncoder;
 
+    @Mock
+    private JwtService jwtService;
+
     @InjectMocks
     private AppUserService appUserService;
 
@@ -75,6 +82,41 @@ class AppUserServicePasswordTest {
         assertNotNull(result);
         assertEquals("maria@sanem.org", result.email());
         verify(authService, times(1)).getCurrentUser();
+    }
+
+    @Test
+    @DisplayName("updateCurrentUserProfile atualiza dados pessoais sem alterar perfil ou status e renova token")
+    void testUpdateCurrentUserProfile() {
+        AppUser user = buildUser();
+        Profile profile = new Profile(2L, "Attendant", "Atendente", null);
+        user.setProfile(profile);
+        AppUserProfileUpdateDTO update = new AppUserProfileUpdateDTO(
+                "  Maria Silva Souza  ",
+                "  maria.souza  ",
+                "  maria.souza@sanem.org  "
+        );
+        AppUserDTO userDto = new AppUserDTO(
+                1L, "Maria Silva Souza", "maria.souza", "maria.souza@sanem.org",
+                Status.ACTIVE, new ProfileDTO(2L, "Atendente", "Attendant")
+        );
+
+        when(authService.getCurrentUser()).thenReturn(user);
+        when(appUserRepository.findByLoginIgnoreCase("maria.souza")).thenReturn(java.util.Optional.empty());
+        when(appUserRepository.findByEmailIgnoreCase("maria.souza@sanem.org")).thenReturn(java.util.Optional.empty());
+        when(appUserRepository.save(user)).thenReturn(user);
+        when(jwtService.generateToken("maria.souza")).thenReturn("renewed-token");
+        when(appUserDTOMapper.convert(user)).thenReturn(userDto);
+
+        AppUserProfileUpdateResponseDTO result = appUserService.updateCurrentUserProfile(update);
+
+        assertEquals("Maria Silva Souza", user.getName());
+        assertEquals("maria.souza", user.getLogin());
+        assertEquals("maria.souza@sanem.org", user.getEmail());
+        assertEquals(Status.ACTIVE, user.getStatus());
+        assertSame(profile, user.getProfile());
+        assertEquals("renewed-token", result.token());
+        assertEquals(userDto, result.user());
+        verify(appUserRepository).save(user);
     }
 
     @Test

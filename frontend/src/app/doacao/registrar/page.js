@@ -464,6 +464,7 @@ export default function RegistrarDoacaoPage() {
                                         onClick={() => setShowNewItemModal(true)}
                                         className={styles.addSecondaryButton}
                                     >
+                                        <FaPlus aria-hidden="true" />
                                         Cadastrar novo item
                                     </button>
                                 </div>

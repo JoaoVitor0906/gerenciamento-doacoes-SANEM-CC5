@@ -2,6 +2,8 @@ package com.sanem.service;
 
 import com.sanem.exception.EntityNotFoundException;
 import com.sanem.model.dto.AppUserFormDTO;
+import com.sanem.model.dto.AppUserProfileUpdateDTO;
+import com.sanem.model.dto.AppUserProfileUpdateResponseDTO;
 import com.sanem.model.dto.AppUserUpdateDTO;
 import com.sanem.model.dto.ChangePasswordRequestDTO;
 import com.sanem.model.dto.AppUserDTO;
@@ -11,6 +13,7 @@ import com.sanem.mapper.AppUserCreateMapper;
 import com.sanem.mapper.AppUserDTOMapper;
 import com.sanem.mapper.AppUserUpdateMapper;
 import com.sanem.repository.AppUserRepository;
+import com.sanem.security.JwtService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -31,9 +34,38 @@ public class AppUserService {
     private final AppUserUpdateMapper appUserUpdateMapper;
     private final AuthService authService;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
     public AppUserDTO getCurrentUserProfile() {
         return generateUserDTO(authService.getCurrentUser());
+    }
+
+    @Transactional
+    public AppUserProfileUpdateResponseDTO updateCurrentUserProfile(AppUserProfileUpdateDTO dto) {
+        AppUser user = authService.getCurrentUser();
+        String login = dto.login().trim();
+        String email = dto.email().trim();
+
+        appUserRepository.findByLoginIgnoreCase(login)
+                .filter(existing -> !existing.getUserId().equals(user.getUserId()))
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException("Este login já está sendo utilizado.");
+                });
+        appUserRepository.findByEmailIgnoreCase(email)
+                .filter(existing -> !existing.getUserId().equals(user.getUserId()))
+                .ifPresent(existing -> {
+                    throw new IllegalArgumentException("Este e-mail já está sendo utilizado.");
+                });
+
+        user.setName(dto.name().trim());
+        user.setLogin(login);
+        user.setEmail(email);
+        appUserRepository.save(user);
+
+        return new AppUserProfileUpdateResponseDTO(
+                jwtService.generateToken(user.getLogin()),
+                generateUserDTO(user)
+        );
     }
 
     @Transactional
